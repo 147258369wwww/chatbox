@@ -26,6 +26,12 @@ const devPages = [
     description: 'CSS Variables Preview',
     tags: ['UI'],
   },
+  {
+    path: '/dev/memory',
+    name: 'Memory Store Debugger',
+    description: 'CRUD inspector for the renderer memory store and persisted memory items',
+    tags: ['Tool', 'Memory'],
+  },
   // Add more dev pages here as they are created
 ]
 

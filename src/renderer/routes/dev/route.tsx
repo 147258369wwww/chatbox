@@ -31,6 +31,7 @@ function DevLayout() {
     const path = location.pathname
     if (path === '/dev' || path === '/dev/') return 'Dev Tools'
     if (path.includes('model-selector')) return 'ModelSelector Preview'
+    if (path.includes('memory')) return 'Memory Store Debugger'
     // Add more titles as needed
     return 'Dev Tools'
   }

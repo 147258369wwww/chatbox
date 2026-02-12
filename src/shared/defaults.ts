@@ -139,6 +139,12 @@ export function settings(): Settings {
       servers: [],
       enabledBuiltinServers: [],
     },
+    memory: {
+      enabled: false,
+      maxInjectItems: 8,
+      writebackMode: 'manual',
+      privacyMode: 'standard',
+    },
   }
 }
 

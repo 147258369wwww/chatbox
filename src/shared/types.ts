@@ -647,5 +647,6 @@ export type FileMeta = {
   size: number
 }
 
+export * from './types/memory'
 export * from './types/session'
 export * from './types/settings'

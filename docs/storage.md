@@ -11,7 +11,7 @@ Chatbox 跨平台存储方案和版本迁移机制说明。
 - **LOCAL_STORAGE**: localStorage（已弃用）
 - **MOBILE_SQLITE**: SQLite 数据库（通过 Capacitor）
 
-### 当前方案（v1.17.0）
+### 当前方案（v1.18.0）
 
 | 平台 | Settings/Configs | Sessions | 原因 |
 |------|-----------------|----------|------|
@@ -21,6 +21,15 @@ Chatbox 跨平台存储方案和版本迁移机制说明。
 
 ## 版本历史
 
+
+### Memory 数据一致性策略
+
+- **统一 key**：三端统一使用 `memory-items` 存储 Memory 列表，保证调试与迁移逻辑一致。
+- **Desktop**：`settings/configVersion` 仍在文件存储，`memory-items` 和会话数据一样位于 IndexedDB。
+- **Mobile**：`memory-items` 与其余业务数据统一保存在 SQLite，避免 WebView 清理导致丢失。
+- **Web**：`memory-items` 使用 IndexedDB，与会话数据同一后端，容量与异步读写策略一致。
+
+
 | 版本 | Config Version | Desktop | Mobile | 主要变化 |
 |------|---------------|---------|--------|---------|
 | v1.9.8-v1.9.10 | 0-5 | 全部 File | localStorage | 初始版本 |
@@ -28,7 +37,8 @@ Chatbox 跨平台存储方案和版本迁移机制说明。
 | v1.12.0 | 7-8 | - | - | 数据格式：sessions → session-list |
 | v1.13.1 | 9-10 | - | - | Provider/Session 设置重构 |
 | v1.16.1 | 11-12 | **Sessions → IndexedDB**<br/>Configs 保持 File | **→ IndexedDB** | Desktop 分离存储<br/>Mobile 统一到 IndexedDB |
-| **v1.17.0** | **12-13** | Sessions 保持 IndexedDB<br/>Configs 保持 File | **→ SQLite** | Desktop 无变化<br/>Mobile 性能优化 |
+| v1.17.0 | 12-13 | Sessions 保持 IndexedDB<br/>Configs 保持 File | → SQLite | Desktop 无变化<br/>Mobile 性能优化 |
+| **v1.18.0** | **13-14** | Sessions/Memory 在 IndexedDB<br/>Configs 保持 File | SQLite（含 Memory） | 新增 Memory store 与配置迁移 |
 
 **关键历史事实**：
 - Desktop 的 `configVersion`/`settings`/`configs` **从未** 存储在 IndexedDB 中
@@ -169,5 +179,5 @@ A: 增加 `CurrentVersion`，在 `migrateFunctions` 添加迁移函数，更新�
 
 ---
 
-**最后更新**: 2025-10-25 | **当前版本**: v1.17.0 (Config Version 13)
+**最后更新**: 2026-02-12 | **当前版本**: v1.18.0 (Config Version 14)
 
