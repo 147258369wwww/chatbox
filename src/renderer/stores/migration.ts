@@ -56,7 +56,7 @@ type MigrateStore = {
   setBlob?: (key: string, value: string) => Promise<void>
 }
 
-export const CurrentVersion = 13
+export const CurrentVersion = 14
 
 async function doMigrateStorage(oldStorage: Storage) {
   // 找到老版本的数据，说明是升级，执行数据迁移操作
@@ -201,6 +201,7 @@ export async function migrateOnData(dataStore: MigrateStore, canRelaunch = true)
     migrate_10_to_11,
     migrate_11_to_12,
     migrate_12_to_13,
+    migrate_13_to_14,
   ]
 
   for (; configVersion < CurrentVersion; configVersion++) {
@@ -718,4 +719,15 @@ async function migrate_11_to_12(dataStore: MigrateStore) {
 // 为移动端从indexedDB迁移到Sqlite占位，防止后面重复使用该版本号
 async function migrate_12_to_13(dataStore: MigrateStore) {
   return true
+}
+
+async function migrate_13_to_14(dataStore: MigrateStore) {
+  const settings = await dataStore.getData<Settings>(StorageKey.Settings, defaults.settings())
+  await dataStore.setData(StorageKey.Settings, {
+    ...settings,
+    memory: {
+      ...defaults.settings().memory,
+      ...settings.memory,
+    },
+  })
 }

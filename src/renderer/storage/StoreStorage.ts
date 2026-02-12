@@ -14,6 +14,7 @@ export enum StorageKey {
   ChatSessionSettings = 'chat-session-settings',
   PictureSessionSettings = 'picture-session-settings',
   AuthInfo = 'authInfo',
+  MemoryItems = 'memory-items',
 }
 
 export const StorageKeyGenerator = {

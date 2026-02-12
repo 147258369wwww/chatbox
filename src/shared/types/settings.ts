@@ -211,6 +211,13 @@ const MCPSettingsSchema = z.object({
   enabledBuiltinServers: z.array(z.string()),
 })
 
+const MemorySettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  maxInjectItems: z.number().default(8),
+  writebackMode: z.enum(['auto', 'manual']).default('manual'),
+  privacyMode: z.enum(['standard', 'strict']).default('standard'),
+})
+
 export enum Theme {
   Dark,
   Light,
@@ -329,6 +336,7 @@ export const SettingsSchema = GlobalSessionSettingsSchema.extend({
 
   extension: ExtensionSettingsSchema,
   mcp: MCPSettingsSchema,
+  memory: MemorySettingsSchema,
 })
 
 // TODO: provider的 base info 和 settings混在一起了，可以考虑像 session settings 和 global settings一样拆开
@@ -355,3 +363,4 @@ export type ExtensionSettings = z.infer<typeof ExtensionSettingsSchema>
 export type MCPTransportConfig = z.infer<typeof MCPTransportConfigSchema>
 export type MCPServerConfig = z.infer<typeof MCPServerConfigSchema>
 export type MCPSettings = z.infer<typeof MCPSettingsSchema>
+export type MemorySettings = z.infer<typeof MemorySettingsSchema>
