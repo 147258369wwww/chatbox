@@ -8,21 +8,51 @@ import { useLanguage } from '@/stores/settingsStore'
 
 const myCopilotsAtom = atomWithStorage<CopilotDetail[]>(StorageKey.MyCopilots, [], storage)
 
+function hashCopilot(
+  copilot: Pick<CopilotDetail, 'id' | 'name' | 'prompt' | 'picUrl' | 'demoQuestion' | 'demoAnswer'>
+) {
+  const source = [
+    copilot.id,
+    copilot.name,
+    copilot.prompt,
+    copilot.picUrl || '',
+    copilot.demoQuestion || '',
+    copilot.demoAnswer || '',
+  ].join('|')
+  let hash = 0
+  for (let i = 0; i < source.length; i++) {
+    hash = (hash << 5) - hash + source.charCodeAt(i)
+    hash |= 0
+  }
+  return String(hash)
+}
+
+function normalizeCopilot(copilot: CopilotDetail): CopilotDetail {
+  const hash = copilot.hash || hashCopilot(copilot)
+  const version = copilot.version || hash
+  return {
+    ...copilot,
+    hash,
+    version,
+  }
+}
+
 export function useMyCopilots() {
   const [copilots, setCopilots] = useAtom(myCopilotsAtom)
 
   const addOrUpdate = (target: CopilotDetail) => {
+    const normalized = normalizeCopilot(target)
     setCopilots((copilots) => {
       let found = false
       const newCopilots = copilots.map((c) => {
-        if (c.id === target.id) {
+        if (c.id === normalized.id) {
           found = true
-          return target
+          return normalized
         }
-        return c
+        return normalizeCopilot(c)
       })
       if (!found) {
-        newCopilots.push(target)
+        newCopilots.push(normalized)
       }
       return newCopilots
     })
@@ -33,7 +63,7 @@ export function useMyCopilots() {
   }
 
   return {
-    copilots,
+    copilots: copilots.map(normalizeCopilot),
     addOrUpdate,
     remove,
   }
@@ -43,7 +73,7 @@ export function useRemoteCopilots() {
   const language = useLanguage()
   const { data: copilots, ...others } = useQuery({
     queryKey: ['remote-copilots', language],
-    queryFn: () => remote.listCopilots(language),
+    queryFn: () => remote.listCopilots(language).then((items) => items.map(normalizeCopilot)),
     initialData: [],
     initialDataUpdatedAt: 0,
     staleTime: 3600 * 1000,

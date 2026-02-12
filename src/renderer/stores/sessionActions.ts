@@ -43,6 +43,7 @@ import {
 } from '../../shared/types'
 import { cloneMessage, countMessageWords, getMessageText, mergeMessages } from '../../shared/utils/message'
 import * as promptFormat from '../packages/prompts'
+import { combineSystemPromptStack } from '../packages/systemPromptStack'
 import platform from '../platform'
 import storage from '../storage'
 import * as atoms from './atoms'
@@ -597,10 +598,12 @@ export async function submitNewUserMessage(
   const { newUserMsg, needGenerating } = params
   const webBrowsing = uiStore.getState().inputBoxWebBrowsingMode
 
+  const globalSettings = settingsStore.getState().getSettings()
+  await ensureSessionSystemPromptStack(sessionId, session, globalSettings)
+
   // 先在聊天列表中插入发送的用户消息
   await insertMessage(sessionId, newUserMsg)
 
-  const globalSettings = settingsStore.getState().getSettings()
   const isPro = settingActions.isPro()
   const remoteConfig = settingActions.getRemoteConfig()
 
@@ -779,7 +782,12 @@ async function generate(
         let firstTokenLatency: number | undefined
         const persistInterval = 2000
         let lastPersistTimestamp = Date.now()
-        const promptMsgs = await genMessageContext(settings, messages.slice(0, targetMsgIx), model.isSupportToolUse())
+        const promptMsgs = await genMessageContext(
+          settings,
+          messages.slice(0, targetMsgIx),
+          model.isSupportToolUse(),
+          resolveSystemPromptText(session, globalSettings)
+        )
         const modifyMessageCache: OnResultChangeWithCancel = async (updated) => {
           const textLength = getMessageText(targetMsg, true, true).length
           if (!firstTokenLatency && textLength > 0) {
@@ -1106,10 +1114,47 @@ export async function clearConversationList(keepNum: number) {
   await clearSessionList(keepNum)
 }
 
+function resolveSystemPromptText(session: Session, globalSettings: Settings): string {
+  const fallbackSystemPrompt = session.messages.find((msg) => msg.role === 'system')
+  if (!session.userSystemPrompt && !session.copilotPromptSnapshot && fallbackSystemPrompt) {
+    return getMessageText(fallbackSystemPrompt)
+  }
+  const defaultPrompt = globalSettings.defaultPrompt || defaults.getDefaultPrompt()
+  const copilotPrompt = session.copilotPromptSnapshot
+  const userConstraint = session.userSystemPrompt
+  return combineSystemPromptStack([defaultPrompt, copilotPrompt, userConstraint])
+}
+
+async function ensureSessionSystemPromptStack(sessionId: string, session: Session, globalSettings: Settings) {
+  const systemPromptText = resolveSystemPromptText(session, globalSettings)
+  const currentSnapshot = session.systemPromptSnapshot || ''
+  if (currentSnapshot === systemPromptText && session.messages[0]?.role === 'system') {
+    return
+  }
+
+  const systemMessage = createMessage('system', systemPromptText)
+  const nonSystemMessages = session.messages.filter((msg) => msg.role !== 'system')
+  await chatStore.updateSessionWithMessages(sessionId, (old) => {
+    if (!old) {
+      throw new Error(`Session ${sessionId} not found`)
+    }
+    return {
+      ...old,
+      systemPromptSnapshot: systemPromptText,
+      messages: [systemMessage, ...nonSystemMessages],
+    }
+  })
+}
+
 /**
  * 从历史消息中生成 prompt 上下文
  */
-async function genMessageContext(settings: SessionSettings, msgs: Message[], modelSupportToolUse: boolean) {
+async function genMessageContext(
+  settings: SessionSettings,
+  msgs: Message[],
+  modelSupportToolUse: boolean,
+  systemPromptText?: string
+) {
   const {
     // openaiMaxContextTokens,
     maxContextMessageCount,
@@ -1120,10 +1165,8 @@ async function genMessageContext(settings: SessionSettings, msgs: Message[], mod
   if (maxContextMessageCount === undefined) {
     throw new Error('maxContextMessageCount is not set')
   }
-  const head = msgs[0].role === 'system' ? msgs[0] : undefined
-  if (head) {
-    msgs = msgs.slice(1)
-  }
+  msgs = msgs.filter((msg) => msg.role !== 'system')
+  const head = systemPromptText?.trim() ? createMessage('system', systemPromptText) : undefined
   let _totalLen = head ? estimateTokensFromMessages([head]) : 0
   let prompts: Message[] = []
   for (let i = msgs.length - 1; i >= 0; i--) {

@@ -14,7 +14,7 @@ import {
   Textarea,
   Tooltip,
 } from '@mantine/core'
-import { IconInfoCircle, IconTrash } from '@tabler/icons-react'
+import { IconInfoCircle, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { pick } from 'lodash'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -35,8 +35,10 @@ import MaxContextMessageCountSlider from '@/components/MaxContextMessageCountSli
 import { ScalableIcon } from '@/components/ScalableIcon'
 import SegmentedControl from '@/components/SegmentedControl'
 import SliderWithInput from '@/components/SliderWithInput'
+import { useMyCopilots, useRemoteCopilots } from '@/hooks/useCopilots'
 import { useIsSmallScreen } from '@/hooks/useScreenChange'
 import { trackingEvent } from '@/packages/event'
+import { combineSystemPromptStack } from '@/packages/systemPromptStack'
 import { StorageKeyGenerator } from '@/storage/StoreStorage'
 import { updateSession } from '@/stores/chatStore'
 import { getSessionMeta, mergeSettings } from '@/stores/sessionHelpers'
@@ -48,6 +50,9 @@ const SessionSettingsModal = NiceModal.create(
     const modal = useModal()
     const { t } = useTranslation()
     const isSmallScreen = useIsSmallScreen()
+
+    const { copilots: myCopilots } = useMyCopilots()
+    const { copilots: remoteCopilots } = useRemoteCopilots()
 
     const [editingData, setEditingData] = useState<Session | null>(session || null)
     useEffect(() => {
@@ -61,13 +66,13 @@ const SessionSettingsModal = NiceModal.create(
       }
     }, [session])
 
-    const [systemPrompt, setSystemPrompt] = useState('')
+    const [userSystemPrompt, setUserSystemPrompt] = useState('')
     useEffect(() => {
       if (!session) {
-        setSystemPrompt('')
+        setUserSystemPrompt('')
       } else {
         const systemMessage = session.messages.find((m) => m.role === 'system')
-        setSystemPrompt(systemMessage ? getMessageText(systemMessage) : '')
+        setUserSystemPrompt(session.userSystemPrompt || (systemMessage ? getMessageText(systemMessage) : ''))
       }
     }, [session])
 
@@ -102,19 +107,17 @@ const SessionSettingsModal = NiceModal.create(
 
     const applySessionChanges = (target: Session) => {
       target.name = (target.name ?? '').trim() || session.name
-      const trimmed = systemPrompt.trim()
+      const defaultPrompt = settingsStore.getState().getSettings().defaultPrompt
+      const trimmedUserPrompt = userSystemPrompt.trim()
+      const systemPromptSnapshot = combineSystemPromptStack([
+        defaultPrompt,
+        target.copilotPromptSnapshot,
+        trimmedUserPrompt,
+      ])
       const messages = Array.isArray(target.messages) ? [...target.messages] : []
-      if (trimmed === '') {
-        target.messages = messages.filter((m) => m.role !== 'system')
-      } else {
-        const idx = messages.findIndex((m) => m.role === 'system')
-        if (idx >= 0) {
-          const sys = { ...messages[idx], contentParts: [{ type: 'text' as const, text: trimmed }] }
-          target.messages = [...messages.slice(0, idx), sys, ...messages.slice(idx + 1)]
-        } else {
-          target.messages = [createMessage('system', trimmed), ...messages]
-        }
-      }
+      target.userSystemPrompt = trimmedUserPrompt || undefined
+      target.systemPromptSnapshot = systemPromptSnapshot
+      target.messages = [createMessage('system', systemPromptSnapshot), ...messages.filter((m) => m.role !== 'system')]
       return target
     }
     const onSave = () => {
@@ -219,12 +222,39 @@ const SessionSettingsModal = NiceModal.create(
               autosize
               minRows={2}
               maxRows={12}
-              value={systemPrompt}
-              onChange={(event) => setSystemPrompt(event.target.value)}
+              value={userSystemPrompt}
+              onChange={(event) => setUserSystemPrompt(event.target.value)}
               classNames={{
                 input: '!text-chatbox-tint-primary',
               }}
             />
+
+            {session.copilotId && (
+              <Button
+                variant="light"
+                leftSection={<ScalableIcon icon={IconRefresh} size={14} />}
+                onClick={() => {
+                  const latest =
+                    myCopilots.find((c) => c.id === session.copilotId) ||
+                    remoteCopilots.find((c) => c.id === session.copilotId)
+                  if (!latest) {
+                    return
+                  }
+                  setEditingData((old) =>
+                    old
+                      ? {
+                          ...old,
+                          copilotHash: latest.hash,
+                          copilotVersion: latest.version,
+                          copilotPromptSnapshot: latest.prompt,
+                        }
+                      : old
+                  )
+                }}
+              >
+                {t('Reapply Current Copilot Persona')}
+              </Button>
+            )}
 
             <Stack className=" border border-solid border-chatbox-border-primary rounded-md">
               <Flex

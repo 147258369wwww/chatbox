@@ -533,6 +533,8 @@ export interface CopilotDetail {
   starred?: boolean
   usedCount: number
   shared?: boolean
+  version?: string
+  hash?: string
 }
 
 export interface Toast {
