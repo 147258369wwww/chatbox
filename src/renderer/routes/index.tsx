@@ -16,10 +16,12 @@ import { ScalableIcon } from '@/components/ScalableIcon'
 import { useMyCopilots, useRemoteCopilots } from '@/hooks/useCopilots'
 import { useProviders } from '@/hooks/useProviders'
 import { useIsSmallScreen } from '@/hooks/useScreenChange'
+import { combineSystemPromptStack } from '@/packages/systemPromptStack'
 import { router } from '@/router'
 import { createSession as createSessionStore } from '@/stores/chatStore'
 import { submitNewUserMessage, switchCurrentSession } from '@/stores/sessionActions'
 import { initEmptyChatSession } from '@/stores/sessionHelpers'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
 
 export const Route = createFileRoute('/')({
@@ -46,6 +48,7 @@ function Index() {
   })
 
   const { providers } = useProviders()
+  const defaultPrompt = useSettingsStore((s) => s.settings.defaultPrompt)
 
   const selectedModel = useMemo(() => {
     if (session.settings?.provider && session.settings?.modelId) {
@@ -68,22 +71,23 @@ function Index() {
       ...old,
       picUrl: selectedCopilot?.picUrl,
       name: selectedCopilot?.name || 'Untitled',
-      messages: selectedCopilot
-        ? [
+      copilotHash: selectedCopilot?.hash,
+      copilotVersion: selectedCopilot?.version,
+      copilotPromptSnapshot: selectedCopilot?.prompt,
+      messages: [
+        {
+          id: uuidv4(),
+          role: 'system',
+          contentParts: [
             {
-              id: uuidv4(),
-              role: 'system',
-              contentParts: [
-                {
-                  type: 'text',
-                  text: selectedCopilot.prompt,
-                },
-              ],
+              type: 'text',
+              text: combineSystemPromptStack([defaultPrompt, selectedCopilot?.prompt, old.userSystemPrompt]),
             },
-          ]
-        : initEmptyChatSession().messages,
+          ],
+        },
+      ],
     }))
-  }, [selectedCopilot])
+  }, [selectedCopilot, defaultPrompt])
 
   const routerState = useRouterState()
   useEffect(() => {
@@ -102,6 +106,15 @@ function Index() {
         picUrl: session.picUrl,
         messages: session.messages,
         copilotId: session.copilotId,
+        copilotHash: selectedCopilot?.hash,
+        copilotVersion: selectedCopilot?.version,
+        copilotPromptSnapshot: selectedCopilot?.prompt,
+        userSystemPrompt: session.userSystemPrompt,
+        systemPromptSnapshot: combineSystemPromptStack([
+          defaultPrompt,
+          selectedCopilot?.prompt,
+          session.userSystemPrompt,
+        ]),
         settings: session.settings,
       })
 
@@ -119,7 +132,14 @@ function Index() {
         needGenerating,
       })
     },
-    [session, addSessionKnowledgeBase, newSessionState.knowledgeBase, setNewSessionState]
+    [
+      session,
+      selectedCopilot,
+      defaultPrompt,
+      addSessionKnowledgeBase,
+      newSessionState.knowledgeBase,
+      setNewSessionState,
+    ]
   )
 
   const onSelectModel = useCallback((p: string, m: string) => {
